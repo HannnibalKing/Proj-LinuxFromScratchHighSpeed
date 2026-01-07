@@ -1,0 +1,119 @@
+#!/bin/bash
+# LFSHS Minimal Init System
+# Ultra-lightweight init for AI workloads
+
+# Mount essential filesystems
+mount_filesystems() {
+    mount -t proc proc /proc
+    mount -t sysfs sysfs /sys
+    mount -t devtmpfs devtmpfs /dev
+    mount -t tmpfs tmpfs /tmp
+    mount -t tmpfs tmpfs /run
+}
+
+# Setup CPU governor for performance
+setup_cpu_governor() {
+    echo "performance" > /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor
+    
+    # Disable CPU sleep states for minimum latency
+    for state in /sys/devices/system/cpu/cpu*/cpufreq/cpuidle/state*/disable; do
+        echo 1 > "$state" 2>/dev/null || true
+    done
+    
+    # Set minimum frequency to maximum for consistency
+    for cpu in /sys/devices/system/cpu/cpu*/cpufreq; do
+        if [ -f "$cpu/scaling_min_freq" ] && [ -f "$cpu/scaling_max_freq" ]; then
+            max_freq=$(cat "$cpu/scaling_max_freq")
+            echo "$max_freq" > "$cpu/scaling_min_freq"
+        fi
+    done
+}
+
+# Configure NUMA policy
+setup_numa() {
+    # Enable automatic NUMA balancing
+    echo 1 > /proc/sys/kernel/numa_balancing 2>/dev/null || true
+    
+    # Set zone reclaim mode for NUMA
+    echo 0 > /proc/sys/vm/zone_reclaim_mode
+}
+
+# Optimize VM settings for AI workloads
+setup_vm_tuning() {
+    # Disable swap (we want predictable performance)
+    swapoff -a 2>/dev/null || true
+    
+    # Optimize for throughput, not latency
+    echo 0 > /proc/sys/vm/swappiness
+    
+    # Huge pages
+    echo "always" > /sys/kernel/mm/transparent_hugepage/enabled
+    echo "always" > /sys/kernel/mm/transparent_hugepage/defrag
+    
+    # Dirty page writeback (delay for better throughput)
+    echo 3000 > /proc/sys/vm/dirty_expire_centisecs
+    echo 80 > /proc/sys/vm/dirty_ratio
+    echo 50 > /proc/sys/vm/dirty_background_ratio
+}
+
+# Isolate CPUs for compute workloads
+isolate_cpus() {
+    # Disable IRQ balancing (handled by kernel isolcpus parameter)
+    # Move all IRQs to CPU 0-3, leaving others for compute
+    
+    for irq in /proc/irq/*/smp_affinity; do
+        echo "f" > "$irq" 2>/dev/null || true  # CPUs 0-3
+    done
+}
+
+# Network minimal setup
+setup_network() {
+    ip link set lo up
+    
+    # Bring up eth0 if present (DHCP)
+    if [ -e /sys/class/net/eth0 ]; then
+        ip link set eth0 up
+        # Use busybox udhcpc or static IP
+        # udhcpc -i eth0 -n -q &
+    fi
+}
+
+# Main init
+main() {
+    echo "LFSHS Init - AI-Optimized System"
+    echo "================================="
+    
+    # Essential mounts
+    mount_filesystems
+    
+    # CPU optimizations
+    echo "Setting up CPU performance..."
+    setup_cpu_governor
+    setup_numa
+    isolate_cpus
+    
+    # Memory optimizations
+    echo "Optimizing memory subsystem..."
+    setup_vm_tuning
+    
+    # Minimal network
+    echo "Bringing up network..."
+    setup_network
+    
+    echo "================================="
+    echo "System ready for AI workloads"
+    echo ""
+    
+    # Show CPU info
+    echo "CPU Configuration:"
+    cat /proc/cpuinfo | grep "model name" | head -1
+    echo "Active cores: $(nproc)"
+    echo "Governor: $(cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_governor)"
+    echo "Frequency: $(cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq) kHz"
+    echo ""
+    
+    # Drop to shell or start AI service
+    exec /bin/sh
+}
+
+main
