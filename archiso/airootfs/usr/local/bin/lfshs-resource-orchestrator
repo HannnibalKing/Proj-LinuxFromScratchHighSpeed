@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+profile=${1:-throughput}
+
+read_sysfs() {
+    local path=$1
+    [[ -r "$path" ]] && cat "$path" || true
+}
+
+set_epp() {
+    local value=$1
+    for path in /sys/devices/system/cpu/cpu*/cpufreq/energy_performance_preference; do
+        [[ -w "$path" ]] && printf '%s' "$value" > "$path" || true
+    done
+}
+
+case "$profile" in
+    latency) set_epp performance ;;
+    throughput) set_epp balance-performance ;;
+    memory-dense) set_epp balance-power ;;
+    *) printf 'Unknown LFSHS profile: %s\n' "$profile" >&2; exit 2 ;;
+esac
+
+printf 'LFSHS profile=%s\n' "$profile"
+printf 'EPP=%s\n' "$(read_sysfs /sys/devices/system/cpu/cpu0/cpufreq/energy_performance_preference)"
+printf 'MemAvailable=%s\n' "$(awk '/MemAvailable:/ {print $2 " kB"}' /proc/meminfo)"
+printf 'HugePages_Free=%s\n' "$(awk '/HugePages_Free:/ {print $2}' /proc/meminfo)"
+printf 'KSM=%s\n' "$(read_sysfs /sys/kernel/mm/ksm/run)"

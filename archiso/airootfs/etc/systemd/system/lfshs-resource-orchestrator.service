@@ -1,0 +1,13 @@
+[Unit]
+Description=LFSHS resource policy probe
+After=local-fs.target
+Before=multi-user.target
+ConditionPathExists=/usr/local/bin/lfshs-resource-orchestrator
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/lfshs-resource-orchestrator throughput
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

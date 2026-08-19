@@ -1,0 +1,6 @@
+FROM archlinux:latest
+
+RUN pacman -Syu --noconfirm --needed archiso sudo
+WORKDIR /workspace
+
+ENTRYPOINT ["/workspace/build/build-archiso.sh"]

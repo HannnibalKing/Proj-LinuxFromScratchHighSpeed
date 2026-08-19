@@ -1,0 +1,2 @@
+*.sh text eol=lf
+init/init text eol=lf
