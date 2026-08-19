@@ -1,0 +1,6 @@
+out/
+debug-work/
+sources/
+build/*/build/
+*.tar.xz
+*.tar.gz
